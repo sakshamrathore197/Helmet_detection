@@ -48,9 +48,7 @@ DEVICE_STR = f"GPU ({torch.cuda.get_device_name(0)})" if torch.cuda.is_available
 helmet_model = YOLO(HELMET_WEIGHTS)
 person_model = YOLO(PERSON_WEIGHTS)
 
-# -------------------------------
 # Open Video
-# -------------------------------
 cap = cv2.VideoCapture(VIDEO_PATH)
 if not cap.isOpened():
     print("Error: Could not open video.")
@@ -68,9 +66,7 @@ print(f"Device     : {DEVICE_STR}")
 fourcc = cv2.VideoWriter_fourcc(*'mp4v')
 out = cv2.VideoWriter(OUTPUT_VIDEO, fourcc, fps, (width, height))
 
-# -------------------------------
 # Per-track state
-# -------------------------------
 track_label_hist      = defaultdict(lambda: deque(maxlen=LABEL_SMOOTH_N))
 track_last_seen        = defaultdict(lambda: -999)
 track_event_active     = defaultdict(bool)
@@ -99,9 +95,7 @@ def majority_label(hist):
     return max(counts, key=counts.get)
 
 
-# -------------------------------
 # Process Video
-# -------------------------------
 frame_idx = 0
 t_start = time.time()
 seen_track_ids = set()
@@ -115,12 +109,12 @@ while True:
     frame_idx += 1
     t_sec = frame_idx / fps
 
-    # Step 1: Person Tracking (stable ID + box even through brief detection gaps)
+    # Step 1: Person Tracking 
     person_results = person_model.track(
         img, persist=True, classes=[0], conf=CONF_THRESH, device=DEVICE, verbose=False
     )[0]
 
-    # Step 2: Helmet Detection (your trained model, unchanged)
+    # Step 2: Helmet Detection 
     helmet_results = helmet_model.predict(img, conf=CONF_THRESH, device=DEVICE, verbose=False)
 
     helmet_dets = []
@@ -134,7 +128,6 @@ while True:
             helmet_dets.append({"box": (x1, y1, x2, y2), "center": (cx, cy),
                                  "class": label, "conf": conf})
 
-    # Step 3: Head-Region Matching + Label Smoothing + Event Generation
     if person_results.boxes is not None and person_results.boxes.id is not None:
         ids = person_results.boxes.id.int().tolist()
         pboxes = person_results.boxes.xyxy.tolist()
@@ -218,9 +211,7 @@ t_end = time.time()
 total_time_s = t_end - t_start
 fps_processed = frame_idx / total_time_s if total_time_s > 0 else 0
 
-# -------------------------------
 # Write events.csv / events.json (one row per event — count MUST match)
-# -------------------------------
 csv_path = os.path.join(OUTPUT_DIR, "events.csv")
 json_path = os.path.join(OUTPUT_DIR, "events.json")
 with open(csv_path, "w", newline="") as f:
@@ -232,16 +223,14 @@ with open(csv_path, "w", newline="") as f:
 with open(json_path, "w") as f:
     json.dump(events, f, indent=2)
 
-# Sanity check: event count MUST equal CSV/JSON row count (fixes report inconsistency)
+# Sanity check: event count MUST equal CSV/JSON row count 
 with open(csv_path) as f:
     csv_row_count = sum(1 for _ in f) - 1  # minus header
 assert csv_row_count == len(events), "Event count does not match CSV rows — bug, do not ship."
 assert len(events) == len(json.load(open(json_path))), "Event count does not match JSON rows — bug."
 
-# -------------------------------
-# Screenshots — ONLY generate/label "sample" frames if there were ZERO real events.
+
 # Never present neutral samples as if they were violation evidence.
-# -------------------------------
 sample_shots = []
 if len(events) == 0:
     os.makedirs(SAMPLE_DIR, exist_ok=True)

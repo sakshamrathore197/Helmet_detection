@@ -225,15 +225,8 @@ pip install -r requirements.txt
 # Run the Project
 
 ```bash
-python helmet_detection_video.py
+python helmet_detection_full.py
 ```
-
-or
-
-```bash
-uvicorn app:app --reload
-```
-
 ---
 
 # Requirements

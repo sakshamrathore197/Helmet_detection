@@ -8,17 +8,17 @@ paths:
   output_dir: "proof_package"       # everything gets written under here
 
 detection:
-  conf_threshold: 0.30              # detection confidence threshold (both models)
-  head_region_frac: 0.40            # top X fraction of person box treated as head region
+  conf_threshold: 0.30          # detection confidence threshold (both models)
+  head_region_frac: 0.40            
 
 tracking:
-  label_smooth_frames: 7            # rolling window (frames) for majority-vote label smoothing
-  stale_after_frames: 15            # frames with no head detection before label -> "Unknown"
+  label_smooth_frames: 7     # rolling window (frames) for majority-vote label smoothing
+  stale_after_frames: 15            
 
 events:
-  min_frames: 5                     # consecutive confirmed "Without Helmet" frames to fire an event
-  cooldown_seconds: 3.0              # min seconds between repeat events for the same track
+  min_frames: 5             # consecutive confirmed "Without Helmet" frames to fire an event
+  cooldown_seconds: 3.0              
 
 output:
   target_sample_screenshots: 10     # neutral sample frames added ONLY if there are 0 real events
-  show_display: true                # live cv2.imshow preview; set false for accurate FPS benchmarking
+  show_display: true                
