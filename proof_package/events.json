@@ -1,1 +1,42 @@
-[]
+[
+  {
+    "timestamp_sec": 4.4,
+    "frame": 110,
+    "class": "Without Helmet",
+    "confidence": 0.722,
+    "track_id": 1,
+    "screenshot_path": "proof_package/violation_screenshots/violation_001_track1_f110.jpg"
+  },
+  {
+    "timestamp_sec": 5.36,
+    "frame": 134,
+    "class": "Without Helmet",
+    "confidence": 0.793,
+    "track_id": 2,
+    "screenshot_path": "proof_package/violation_screenshots/violation_002_track2_f134.jpg"
+  },
+  {
+    "timestamp_sec": 6.36,
+    "frame": 159,
+    "class": "Without Helmet",
+    "confidence": 0.696,
+    "track_id": 3,
+    "screenshot_path": "proof_package/violation_screenshots/violation_003_track3_f159.jpg"
+  },
+  {
+    "timestamp_sec": 7.4,
+    "frame": 185,
+    "class": "Without Helmet",
+    "confidence": 0.863,
+    "track_id": 1,
+    "screenshot_path": "proof_package/violation_screenshots/violation_004_track1_f185.jpg"
+  },
+  {
+    "timestamp_sec": 9.4,
+    "frame": 235,
+    "class": "Without Helmet",
+    "confidence": 0.834,
+    "track_id": 3,
+    "screenshot_path": "proof_package/violation_screenshots/violation_005_track3_f235.jpg"
+  }
+]

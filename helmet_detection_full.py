@@ -1,44 +1,56 @@
+
 import cv2
 import os
 import csv
 import json
 import time
+import yaml
 import torch
 import cvzone
 from collections import deque, defaultdict
 from ultralytics import YOLO
 
-# CONFIG
-HELMET_WEIGHTS   = "Weights/best22.pt"      
-PERSON_WEIGHTS   = "yolov8n.pt"              
-VIDEO_PATH       = "Media/20sec.mp4"
-OUTPUT_DIR       = "proof_package"
-OUTPUT_VIDEO     = os.path.join(OUTPUT_DIR, "output_video3.mp4")
-SCREENSHOT_DIR   = os.path.join(OUTPUT_DIR, "screenshots")
+# Load Config
+with open("config.yaml") as f:
+    cfg = yaml.safe_load(f)
 
-CONF_THRESH      = 0.30
-HEAD_REGION_FRAC = 0.40    # top 40% of a person's box = head region, used to match helmet detections
-LABEL_SMOOTH_N   = 7       # rolling window (frames) for majority-vote label smoothing
-STALE_AFTER_N    = 15      # frames with no head detection before a track's label -> "Unknown"
-EVENT_MIN_FRAMES = 5       # consecutive confirmed "Without Helmet" frames before an event fires
-EVENT_COOLDOWN_S = 3.0     # min seconds between repeat events for the same track
-TARGET_SCREENSHOTS = 10
-SHOW_DISPLAY     = True    # set False for accurate FPS benchmarking (imshow/waitKey adds delay)
+HELMET_WEIGHTS      = cfg["paths"]["helmet_weights"]
+PERSON_WEIGHTS       = cfg["paths"]["person_weights"]
+VIDEO_PATH            = cfg["paths"]["input_video"]
+OUTPUT_DIR            = cfg["paths"]["output_dir"]
+
+CONF_THRESH           = cfg["detection"]["conf_threshold"]
+HEAD_REGION_FRAC      = cfg["detection"]["head_region_frac"]
+
+LABEL_SMOOTH_N        = cfg["tracking"]["label_smooth_frames"]
+STALE_AFTER_N          = cfg["tracking"]["stale_after_frames"]
+
+EVENT_MIN_FRAMES      = cfg["events"]["min_frames"]
+EVENT_COOLDOWN_S      = cfg["events"]["cooldown_seconds"]
+
+TARGET_SAMPLE_SHOTS   = cfg["output"]["target_sample_screenshots"]
+SHOW_DISPLAY          = cfg["output"]["show_display"]
 
 classNames = ["With Helmet", "Without Helmet"]
 
+OUTPUT_VIDEO      = os.path.join(OUTPUT_DIR, "output_video.mp4")
+VIOLATION_DIR     = os.path.join(OUTPUT_DIR, "violation_screenshots")  # real no-helmet events
+SAMPLE_DIR        = os.path.join(OUTPUT_DIR, "sample_screenshots")     # neutral frames, only if 0 events
+
 os.makedirs(OUTPUT_DIR, exist_ok=True)
-os.makedirs(SCREENSHOT_DIR, exist_ok=True)
+os.makedirs(VIOLATION_DIR, exist_ok=True)
 
 DEVICE = 0 if torch.cuda.is_available() else "cpu"
 DEVICE_STR = f"GPU ({torch.cuda.get_device_name(0)})" if torch.cuda.is_available() else "CPU"
+
 
 # Load Models
 helmet_model = YOLO(HELMET_WEIGHTS)
 person_model = YOLO(PERSON_WEIGHTS)
 
-
+# -------------------------------
 # Open Video
+# -------------------------------
 cap = cv2.VideoCapture(VIDEO_PATH)
 if not cap.isOpened():
     print("Error: Could not open video.")
@@ -56,14 +68,17 @@ print(f"Device     : {DEVICE_STR}")
 fourcc = cv2.VideoWriter_fourcc(*'mp4v')
 out = cv2.VideoWriter(OUTPUT_VIDEO, fourcc, fps, (width, height))
 
-# Per-track state (for stability + events)
-track_label_hist       = defaultdict(lambda: deque(maxlen=LABEL_SMOOTH_N))
-track_last_seen         = defaultdict(lambda: -999)
-track_event_active      = defaultdict(bool)
-track_last_event_time   = defaultdict(lambda: -999.0)
-track_no_helmet_streak  = defaultdict(int)
+# -------------------------------
+# Per-track state
+# -------------------------------
+track_label_hist      = defaultdict(lambda: deque(maxlen=LABEL_SMOOTH_N))
+track_last_seen        = defaultdict(lambda: -999)
+track_event_active     = defaultdict(bool)
+track_last_event_time  = defaultdict(lambda: -999.0)
+track_no_helmet_streak = defaultdict(int)
 
-events = []  
+events = []  # each event -> one CSV/JSON row, one violation screenshot
+
 
 def head_region(box, frac):
     x1, y1, x2, y2 = box
@@ -84,10 +99,12 @@ def majority_label(hist):
     return max(counts, key=counts.get)
 
 
-
+# -------------------------------
 # Process Video
+# -------------------------------
 frame_idx = 0
 t_start = time.time()
+seen_track_ids = set()
 
 while True:
     success, img = cap.read()
@@ -98,12 +115,12 @@ while True:
     frame_idx += 1
     t_sec = frame_idx / fps
 
-    # Track persons -> stable ID + box even through brief detection gaps
+    # Step 1: Person Tracking (stable ID + box even through brief detection gaps)
     person_results = person_model.track(
         img, persist=True, classes=[0], conf=CONF_THRESH, device=DEVICE, verbose=False
     )[0]
 
-    # Your existing helmet/no-helmet detection (unchanged model, unchanged classNames)
+    # Step 2: Helmet Detection (your trained model, unchanged)
     helmet_results = helmet_model.predict(img, conf=CONF_THRESH, device=DEVICE, verbose=False)
 
     helmet_dets = []
@@ -117,12 +134,13 @@ while True:
             helmet_dets.append({"box": (x1, y1, x2, y2), "center": (cx, cy),
                                  "class": label, "conf": conf})
 
-    # 3. Match each tracked person to the best helmet/no-helmet detection in their head region
+    # Step 3: Head-Region Matching + Label Smoothing + Event Generation
     if person_results.boxes is not None and person_results.boxes.id is not None:
         ids = person_results.boxes.id.int().tolist()
         pboxes = person_results.boxes.xyxy.tolist()
 
         for track_id, pbox in zip(ids, pboxes):
+            seen_track_ids.add(track_id)
             hx1, hy1, hx2, hy2 = head_region(pbox, HEAD_REGION_FRAC)
 
             best_match, best_conf = None, -1.0
@@ -143,7 +161,6 @@ while True:
                 else majority_label(track_label_hist[track_id])
             )
 
-            # --- event logic (debounced + cooldown) ---
             if confirmed_label == "Without Helmet":
                 track_no_helmet_streak[track_id] += 1
             else:
@@ -160,8 +177,8 @@ while True:
             if fire_event:
                 track_event_active[track_id] = True
                 track_last_event_time[track_id] = t_sec
-                shot_name = f"event_{len(events)+1:03d}_track{track_id}_f{frame_idx}.jpg"
-                shot_path = os.path.join(SCREENSHOT_DIR, shot_name)
+                shot_name = f"violation_{len(events)+1:03d}_track{track_id}_f{frame_idx}.jpg"
+                shot_path = os.path.join(VIOLATION_DIR, shot_name)
                 cv2.imwrite(shot_path, img)
                 events.append({
                     "timestamp_sec": round(t_sec, 2),
@@ -201,7 +218,9 @@ t_end = time.time()
 total_time_s = t_end - t_start
 fps_processed = frame_idx / total_time_s if total_time_s > 0 else 0
 
-
+# -------------------------------
+# Write events.csv / events.json (one row per event — count MUST match)
+# -------------------------------
 csv_path = os.path.join(OUTPUT_DIR, "events.csv")
 json_path = os.path.join(OUTPUT_DIR, "events.json")
 with open(csv_path, "w", newline="") as f:
@@ -213,25 +232,33 @@ with open(csv_path, "w", newline="") as f:
 with open(json_path, "w") as f:
     json.dump(events, f, indent=2)
 
+# Sanity check: event count MUST equal CSV/JSON row count (fixes report inconsistency)
+with open(csv_path) as f:
+    csv_row_count = sum(1 for _ in f) - 1  # minus header
+assert csv_row_count == len(events), "Event count does not match CSV rows — bug, do not ship."
+assert len(events) == len(json.load(open(json_path))), "Event count does not match JSON rows — bug."
 
-# TARGET_SCREENSHOTS if fewer real events occurred
-final_shots = [e["screenshot_path"] for e in events]
-if len(final_shots) < TARGET_SCREENSHOTS:
+# -------------------------------
+# Screenshots — ONLY generate/label "sample" frames if there were ZERO real events.
+# Never present neutral samples as if they were violation evidence.
+# -------------------------------
+sample_shots = []
+if len(events) == 0:
+    os.makedirs(SAMPLE_DIR, exist_ok=True)
     cap2 = cv2.VideoCapture(VIDEO_PATH)
-    needed = TARGET_SCREENSHOTS - len(final_shots)
-    step = max(1, total_frames_in // (needed + 1))
-    for i in range(1, needed + 1):
+    step = max(1, total_frames_in // (TARGET_SAMPLE_SHOTS + 1))
+    for i in range(1, TARGET_SAMPLE_SHOTS + 1):
         cap2.set(cv2.CAP_PROP_POS_FRAMES, min(i * step, total_frames_in - 1))
         ok, fr = cap2.read()
         if ok:
-            p = os.path.join(SCREENSHOT_DIR, f"sample_{i:03d}.jpg")
+            p = os.path.join(SAMPLE_DIR, f"sample_{i:03d}.jpg")
             cv2.imwrite(p, fr)
-            final_shots.append(p)
+            sample_shots.append(p)
     cap2.release()
-final_shots = final_shots[:TARGET_SCREENSHOTS]
+
 
 
 print("Output video saved to:", OUTPUT_VIDEO)
 print(f"Frames: {frame_idx} | Time: {total_time_s:.1f}s | FPS: {fps_processed:.2f}")
-print(f"Events: {len(events)} | Screenshots: {len(final_shots)}")
+print(f"Events: {len(events)} (CSV rows verified: {csv_row_count})")
 print("Proof package folder:", OUTPUT_DIR)
