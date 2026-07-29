@@ -1,0 +1,2 @@
+timestamp_sec,frame,class,confidence,track_id,screenshot_path,screenshot_name
+1.73,26,Without Helmet,0.843,3,output/run_20260728_184433/violation_screenshots/violation_001_track3_f26.jpg,violation_001_track3_f26.jpg

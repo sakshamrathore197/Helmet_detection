@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Helmet Compliance Monitor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+  :root{
+    --bg:        #0B0D10;
+    --panel:     #14181D;
+    --panel-2:   #1B2027;
+    --line:      #262C34;
+    --amber:     #F2A93B;
+    --red:       #E5484D;
+    --green:     #3DDC84;
+    --text:      #E7EAEE;
+    --muted:     #8A94A3;
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',system-ui,sans-serif;
+    min-height:100vh;
+  }
+
+  /* ---------- hazard stripe signature ---------- */
+  .hazard-strip{
+    height:6px;
+    width:100%;
+    background:repeating-linear-gradient(
+      -45deg,
+      var(--amber) 0 14px,
+      #14161a 14px 28px
+    );
+  }
+
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 28px;
+    border-bottom:1px solid var(--line);
+  }
+  .brand{ display:flex; align-items:baseline; gap:12px; }
+  .brand h1{
+    font-family:'Bebas Neue', sans-serif;
+    font-size:30px;
+    letter-spacing:1.5px;
+    margin:0;
+    color:var(--text);
+  }
+  .brand span{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--muted);
+    letter-spacing:0.5px;
+  }
+
+  .status-pill{
+    display:flex; align-items:center; gap:8px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    padding:7px 14px;
+    border-radius:3px;
+    border:1px solid var(--line);
+    background:var(--panel);
+  }
+  .dot{ width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  .dot.live{ background:var(--green); box-shadow:0 0 8px var(--green); animation:pulse 1.4s infinite; }
+  .dot.err{ background:var(--red); box-shadow:0 0 8px var(--red); }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.35;} }
+
+  main{
+    display:grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap:20px;
+    padding:24px 28px 40px;
+    max-width:1400px;
+    margin:0 auto;
+  }
+  @media (max-width: 980px){ main{ grid-template-columns: 1fr; } }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:18px;
+  }
+  .panel h2{
+    font-family:'Bebas Neue', sans-serif;
+    font-size:18px;
+    letter-spacing:1px;
+    margin:0 0 14px;
+    color:var(--muted);
+  }
+
+  /* ---------- controls ---------- */
+  .tabs{ display:flex; gap:4px; margin-bottom:14px; }
+  .tab{
+    flex:1; text-align:center; padding:9px 0;
+    font-family:'JetBrains Mono', monospace; font-size:12px;
+    background:var(--panel-2); color:var(--muted);
+    border:1px solid var(--line); border-radius:4px;
+    cursor:pointer; user-select:none;
+  }
+  .tab.active{ color:var(--bg); background:var(--amber); border-color:var(--amber); font-weight:700; }
+
+  .source-pane{ display:none; }
+  .source-pane.active{ display:block; }
+
+  input[type=file]{
+    width:100%; padding:10px; font-size:13px; color:var(--text);
+    background:var(--panel-2); border:1px dashed var(--line); border-radius:4px;
+  }
+  select, input[type=number]{
+    width:100%; padding:9px 10px; font-size:13px; color:var(--text);
+    background:var(--panel-2); border:1px solid var(--line); border-radius:4px;
+  }
+  label.field-label{
+    display:block; font-size:11px; color:var(--muted); margin-bottom:6px;
+    font-family:'JetBrains Mono', monospace; letter-spacing:0.5px;
+  }
+
+  .btn-row{ display:flex; gap:10px; margin-top:16px; }
+  button{
+    font-family:'Inter', sans-serif; font-weight:600; font-size:14px;
+    padding:11px 18px; border-radius:4px; border:none; cursor:pointer;
+    transition:transform .05s ease;
+  }
+  button:active{ transform:scale(0.98); }
+  button:disabled{ opacity:0.4; cursor:not-allowed; }
+  #startBtn{ background:var(--green); color:#08120c; flex:1; }
+  #stopBtn{ background:var(--red); color:#1a0a0a; flex:1; }
+
+  .upload-note{ font-size:12px; color:var(--muted); margin-top:8px; }
+
+  /* ---------- live feed ---------- */
+  .feed-wrap{
+    position:relative;
+    border-radius:6px;
+    border:2px solid var(--line);
+    overflow:hidden;
+    background:#000;
+    aspect-ratio:16/9;
+    display:flex; align-items:center; justify-content:center;
+    transition:border-color .2s ease, box-shadow .2s ease;
+  }
+  .feed-wrap.alert{
+    border-color:var(--red);
+    box-shadow:0 0 0 3px rgba(229,72,77,0.25);
+  }
+  .feed-wrap img{ width:100%; height:100%; object-fit:contain; }
+  .feed-placeholder{ font-family:'JetBrains Mono',monospace; color:var(--muted); font-size:13px; }
+
+  /* ---------- stats ---------- */
+  .stat-grid{ display:grid; grid-template-columns: repeat(2,1fr); gap:10px; }
+  .stat-card{
+    background:var(--panel-2); border:1px solid var(--line); border-radius:4px;
+    padding:12px;
+  }
+  .stat-card .num{
+    font-family:'JetBrains Mono', monospace; font-size:22px; font-weight:700;
+    color:var(--amber);
+  }
+  .stat-card .lbl{ font-size:11px; color:var(--muted); margin-top:2px; }
+  .stat-card.violations .num{ color:var(--red); }
+
+  /* ---------- events table ---------- */
+  .events-panel{ grid-column:1 / -1; }
+  .events-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .dl-links a{
+    font-family:'JetBrains Mono', monospace; font-size:11px;
+    color:var(--amber); text-decoration:none; margin-left:14px;
+    border:1px solid var(--line); padding:6px 10px; border-radius:4px;
+  }
+  .dl-links a:hover{ border-color:var(--amber); }
+
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  thead th{
+    text-align:left; font-family:'JetBrains Mono', monospace; font-size:11px;
+    color:var(--muted); font-weight:500; padding:8px 10px; border-bottom:1px solid var(--line);
+    letter-spacing:0.5px;
+  }
+  tbody td{ padding:9px 10px; border-bottom:1px solid var(--line); }
+  tbody tr:hover{ background:var(--panel-2); }
+  .thumb{ width:64px; height:40px; object-fit:cover; border-radius:3px; border:1px solid var(--line); }
+  .tag{
+    font-family:'JetBrains Mono', monospace; font-size:11px; padding:3px 8px;
+    border-radius:3px; background:rgba(229,72,77,0.15); color:var(--red);
+  }
+  .empty-row td{ text-align:center; color:var(--muted); padding:26px 0; font-family:'JetBrains Mono',monospace; font-size:12px; }
+</style>
+</head>
+<body>
+
+<div class="hazard-strip"></div>
+
+<header>
+  <div class="brand">
+    <h1>HELMET COMPLIANCE MONITOR</h1>
+    <span id="deviceBadge">DEVICE: —</span>
+  </div>
+  <div class="status-pill">
+    <div class="dot" id="statusDot"></div>
+    <span id="statusText">STOPPED</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- Live feed -->
+  <div class="panel">
+    <h2>LIVE FEED</h2>
+    <div class="feed-wrap" id="feedWrap">
+      <img id="feedImg" src="" style="display:none;">
+      <div class="feed-placeholder" id="feedPlaceholder">NO ACTIVE RUN</div>
+    </div>
+  </div>
+
+  <!-- Controls + stats -->
+  <div style="display:flex; flex-direction:column; gap:20px;">
+
+    <div class="panel">
+      <h2>SOURCE</h2>
+      <div class="tabs">
+        <div class="tab active" data-tab="upload">UPLOAD VIDEO</div>
+        <div class="tab" data-tab="webcam">LIVE WEBCAM</div>
+      </div>
+
+      <div class="source-pane active" id="pane-upload">
+        <label class="field-label">VIDEO FILE</label>
+        <input type="file" id="videoFile" accept="video/*">
+        <div class="upload-note" id="uploadNote">Choose a file, then press Start.</div>
+      </div>
+
+      <div class="source-pane" id="pane-webcam">
+        <label class="field-label">CAMERA INDEX</label>
+        <input type="number" id="cameraIndex" value="0" min="0">
+        <div class="upload-note">0 is usually the default built-in camera.</div>
+      </div>
+
+      <div class="btn-row">
+        <button id="startBtn">▶ START MONITORING</button>
+        <button id="stopBtn" disabled>■ STOP</button>
+      </div>
+      <div class="upload-note" id="errNote" style="color:var(--red); margin-top:10px;"></div>
+    </div>
+
+    <div class="panel">
+      <h2>SESSION STATS</h2>
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="num" id="statFrames">0</div>
+          <div class="lbl">FRAMES PROCESSED</div>
+        </div>
+        <div class="stat-card">
+          <div class="num" id="statFps">0.0</div>
+          <div class="lbl">FPS (PROCESSING)</div>
+        </div>
+        <div class="stat-card violations">
+          <div class="num" id="statEvents">0</div>
+          <div class="lbl">VIOLATIONS</div>
+        </div>
+        <div class="stat-card">
+          <div class="num" id="statSource">—</div>
+          <div class="lbl">SOURCE</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Events -->
+  <div class="panel events-panel">
+    <div class="events-head">
+      <h2 style="margin:0;">VIOLATION LOG</h2>
+      <div class="dl-links">
+        <a href="/events.csv" download>⬇ EVENTS.CSV</a>
+        <a href="/events.json" download>⬇ EVENTS.JSON</a>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>TIME (s)</th>
+          <th>FRAME</th>
+          <th>TRACK ID</th>
+          <th>CONF</th>
+          <th>CLASS</th>
+          <th>SNAPSHOT</th>
+        </tr>
+      </thead>
+      <tbody id="eventsBody">
+        <tr class="empty-row"><td colspan="7">No violations logged yet.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</main>
+
+<script>
+let currentRunId = null;
+let lastEventCount = 0;
+
+// --- tabs ---
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.source-pane').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('pane-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+function activeSourceType(){
+  return document.querySelector('.tab.active').dataset.tab; // "upload" | "webcam"
+}
+
+async function startMonitoring(){
+  const errNote = document.getElementById('errNote');
+  errNote.textContent = '';
+  const sourceType = activeSourceType();
+
+  try{
+    if (sourceType === 'upload'){
+      const fileInput = document.getElementById('videoFile');
+      if (!fileInput.files.length){
+        errNote.textContent = 'Choose a video file first.';
+        return;
+      }
+      document.getElementById('uploadNote').textContent = 'Uploading...';
+      const fd = new FormData();
+      fd.append('file', fileInput.files[0]);
+      const upRes = await fetch('/upload', { method:'POST', body: fd });
+      if (!upRes.ok) throw new Error('Upload failed');
+      const upData = await upRes.json();
+      document.getElementById('uploadNote').textContent = 'Uploaded. Starting...';
+
+      const startRes = await fetch('/start', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ source_type:'upload', video_path: upData.video_path })
+      });
+      if (!startRes.ok){ const d = await startRes.json(); throw new Error(d.detail || 'Start failed'); }
+
+    } else {
+      const camIdx = parseInt(document.getElementById('cameraIndex').value || '0', 10);
+      const startRes = await fetch('/start', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ source_type:'webcam', camera_index: camIdx })
+      });
+      if (!startRes.ok){ const d = await startRes.json(); throw new Error(d.detail || 'Start failed'); }
+    }
+
+    document.getElementById('feedImg').src = '/video_feed?t=' + Date.now();
+    document.getElementById('feedImg').style.display = 'block';
+    document.getElementById('feedPlaceholder').style.display = 'none';
+
+  } catch(err){
+    errNote.textContent = err.message;
+  }
+}
+
+async function stopMonitoring(){
+  await fetch('/stop', { method:'POST' });
+}
+
+document.getElementById('startBtn').addEventListener('click', startMonitoring);
+document.getElementById('stopBtn').addEventListener('click', stopMonitoring);
+
+function renderEvents(events){
+  const body = document.getElementById('eventsBody');
+  if (!events.length){
+    body.innerHTML = '<tr class="empty-row"><td colspan="7">No violations logged yet.</td></tr>';
+    return;
+  }
+  body.innerHTML = events.slice().reverse().map((e, i) => {
+    const num = events.length - i;
+    const thumb = (currentRunId && e.screenshot_name)
+      ? `<img class="thumb" src="/screenshot/${currentRunId}/${e.screenshot_name}">`
+      : '—';
+    return `<tr>
+      <td>${num}</td>
+      <td>${e.timestamp_sec}</td>
+      <td>${e.frame}</td>
+      <td>${e.track_id}</td>
+      <td>${e.confidence}</td>
+      <td><span class="tag">${e.class}</span></td>
+      <td>${thumb}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function poll(){
+  try{
+    const res = await fetch('/status');
+    const st = await res.json();
+
+    currentRunId = st.run_id;
+    document.getElementById('deviceBadge').textContent = 'DEVICE: ' + (st.device || '—');
+
+    const dot = document.getElementById('statusDot');
+    const text = document.getElementById('statusText');
+    if (st.error){
+      dot.className = 'dot err'; text.textContent = 'ERROR: ' + st.error;
+    } else if (st.is_running){
+      dot.className = 'dot live'; text.textContent = 'RUNNING';
+    } else {
+      dot.className = 'dot'; text.textContent = 'STOPPED';
+    }
+
+    document.getElementById('startBtn').disabled = st.is_running;
+    document.getElementById('stopBtn').disabled = !st.is_running;
+
+    document.getElementById('statFrames').textContent = st.frame_idx || 0;
+    document.getElementById('statFps').textContent = (st.fps_processed || 0).toFixed(1);
+    document.getElementById('statEvents').textContent = st.event_count || 0;
+    document.getElementById('statSource').textContent = st.source_label || '—';
+
+    if (st.is_running){
+      document.getElementById('feedImg').style.display = 'block';
+      document.getElementById('feedPlaceholder').style.display = 'none';
+      if (!document.getElementById('feedImg').src.includes('/video_feed')){
+        document.getElementById('feedImg').src = '/video_feed?t=' + Date.now();
+      }
+    }
+
+    // flash the feed border briefly when a new violation just fired
+    const feedWrap = document.getElementById('feedWrap');
+    if (st.event_count > lastEventCount){
+      feedWrap.classList.add('alert');
+      setTimeout(() => feedWrap.classList.remove('alert'), 1200);
+    }
+    lastEventCount = st.event_count || 0;
+
+    const evRes = await fetch('/events');
+    const events = await evRes.json();
+    renderEvents(events);
+
+  } catch(e){
+    // backend momentarily unreachable; ignore this tick
+  }
+}
+
+setInterval(poll, 1000);
+poll();
+</script>
+
+</body>
+</html>

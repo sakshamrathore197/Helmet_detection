@@ -1,0 +1,20 @@
+paths:
+  helmet_weights: "Weights/best.pt"      # your trained helmet/no-helmet classifier weights
+  person_weights: "yolov8n.pt"           # person detector/tracker weights
+  output_dir: "output"                   # base folder; each run creates output/run_<timestamp>/
+
+detection:
+  conf_threshold: 0.5
+  head_region_frac: 0.5                  # fraction of the person box's height treated as "head region"
+
+tracking:
+  label_smooth_frames: 5                 # majority vote window per track
+  stale_after_frames: 15                 # frames without a helmet detection before label -> "Unknown"
+
+events:
+  min_frames: 8                          # consecutive no-helmet frames required to fire a violation
+  cooldown_seconds: 10                    # per-track cooldown between violation events
+
+output:
+  target_sample_screenshots: 4           # neutral screenshots saved only when a run has 0 violations
+  show_display: false                     # unused by the API/dashboard (no GUI in a server process)

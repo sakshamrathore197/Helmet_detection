@@ -1,0 +1,11 @@
+[
+  {
+    "timestamp_sec": 1.6,
+    "frame": 24,
+    "class": "Without Helmet",
+    "confidence": 0.831,
+    "track_id": 7,
+    "screenshot_path": "output/run_20260728_184607/violation_screenshots/violation_001_track7_f24.jpg",
+    "screenshot_name": "violation_001_track7_f24.jpg"
+  }
+]
