@@ -15,6 +15,7 @@ An AI-powered computer vision system that detects whether workers are wearing sa
 - Video processing with annotated output
 - GPU acceleration supported
 - Unknown state handling when helmet visibility is lost
+- RTSP Support
 
 ---
 
@@ -34,28 +35,38 @@ An AI-powered computer vision system that detects whether workers are wearing sa
 
 # Project Structure
 
-```text
+```
 Helmet_Detection/
 │
+├── app/
+│   ├── static/
+│   │   ├── uploads/
+│   │   ├── config.yaml
+│   │   ├── dashboard.html
+│   │   └── main.py
+│
 ├── Media/
-│   ├── input.mp4
-│   └── output.mp4
+├── output/
+├── proof_package/
+│   ├── sample_screenshots/
+│   ├── screenshots/
+│   ├── violation_screenshots/
+│   ├── events.csv
+│   ├── events.json
+│   ├── output_video.mp4
+│   └── output_video2.mp4
 │
 ├── Weights/
-│   ├── best22.pt
-│   └── yolov8n.pt
+│   └── best.pt
 │
-├── screenshots/
-│
-├── events.csv
-├── events.json
-│
-├── helmet_detection_video.py
-├── app.py
+├── offline_processor.py
+├── processor_core.py
+├── README.md
+├── report.md
 ├── requirements.txt
-└── README.md
-```
+└── yolov8n.pt
 
+```
 ---
 
 # Model Configuration
@@ -73,6 +84,21 @@ Helmet_Detection/
 | Event Cooldown | 3 Seconds |
 
 ---
+
+## Training details
+- Dataset source: RoboFlow (https://universe.roboflow.com/joseph-nelson/hard-hat-workers)
+- Total images: 1413
+- With Helmet / Without Helmet image counts: 1297/256
+
+## Why some persons are not detected continuously
+- The helmet model detects head/helmet regions frame-by-frame and can miss a
+  frame due to motion blur, head turned away from camera, partial occlusion,
+  or small head size at distance.
+- Person-level tracking bridges these gaps: the track persists through a
+  brief miss, and the label is smoothed over 7 frames instead
+  of flickering.
+- After 15 frames with no head detection, a track's label is
+  explicitly "Unknown" rather than guessed, and no event fires during that time.
 
 # Detection Workflow
 
@@ -125,16 +151,6 @@ Stores the same event information in JSON format for API or dashboard integratio
 | Processing Time | 113.9 seconds |
 | Effective FPS | 4.31 |
 | Source Video FPS | 41.06 |
-
----
-
-# Detection Results
-
-| Metric | Value |
-|---------|-------|
-| Total Frames | 491 |
-| Helmet Violation Events | 0 |
-| Screenshots Saved | 9 |
 
 ---
 

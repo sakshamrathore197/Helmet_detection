@@ -228,6 +228,7 @@
       <div class="tabs">
         <div class="tab active" data-tab="upload">UPLOAD VIDEO</div>
         <div class="tab" data-tab="webcam">LIVE WEBCAM</div>
+        <div class="tab" data-tab="rtsp">RTSP CAMERA</div>
       </div>
 
       <div class="source-pane active" id="pane-upload">
@@ -242,13 +243,23 @@
         <div class="upload-note">0 is usually the default built-in camera.</div>
       </div>
 
+      <div class="source-pane" id="pane-rtsp">
+        <label class="field-label">RTSP URL</label>
+        <input type="text" id="rtspUrl" placeholder="rtsp://username:password@camera_ip:554/stream">
+        <div class="upload-note">Enter a valid RTSP stream URL. If the connection fails, an error will be displayed.</div>
+      </div>
+
       <div class="btn-row">
         <button id="startBtn">▶ START MONITORING</button>
         <button id="stopBtn" disabled>■ STOP</button>
       </div>
       <div class="upload-note" id="errNote" style="color:var(--red); margin-top:10px;"></div>
     </div>
-
+    
+    <div class="upload-note" style="margin-top:15px;color:#ff0022;">
+    <strong>Note:</strong> When testing with a normal webcam, the system may classify people as
+    <strong>Without Helmet</strong> because the AI model is trained for industrial safety helmet
+    compliance.</div>
     <div class="panel">
       <h2>SESSION STATS</h2>
       <div class="stat-grid">
@@ -306,7 +317,7 @@
 let currentRunId = null;
 let lastEventCount = 0;
 
-// --- tabs ---
+
 document.querySelectorAll('.tab').forEach(tab => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -317,7 +328,7 @@ document.querySelectorAll('.tab').forEach(tab => {
 });
 
 function activeSourceType(){
-  return document.querySelector('.tab.active').dataset.tab; // "upload" | "webcam"
+  return document.querySelector('.tab.active').dataset.tab; // "upload""webcam"
 }
 
 async function startMonitoring(){
@@ -428,7 +439,7 @@ async function poll(){
       }
     }
 
-    // flash the feed border briefly when a new violation just fired
+    
     const feedWrap = document.getElementById('feedWrap');
     if (st.event_count > lastEventCount){
       feedWrap.classList.add('alert');
@@ -441,7 +452,7 @@ async function poll(){
     renderEvents(events);
 
   } catch(e){
-    // backend momentarily unreachable; ignore this tick
+    
   }
 }
 
